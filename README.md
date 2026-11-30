@@ -24,6 +24,8 @@ little on purpose:
 | `tools/build_ipk.py` | Builds the plugin and skin packages on any PC |
 | `tools/fetch_base_image.py` | Downloads the newest official openATV image for the box |
 | `tools/remaster.py` | Turns that image into a Halo image (adds Halo, removes extras) |
+| `tools/boxview.py` | Development: screenshots, video and remote control of a box, and getting code onto it |
+| `tools/box-update.sh` | Runs on the box: updates Halo from GitHub (latest release, or a branch) |
 | `image/remove.txt` | The extras removed from the openATV image |
 | `scripts/build-image.sh` | Builds the full image from source with OE-Alliance (needed for the C++ engine) |
 | `scripts/release-image.sh` | Uploads a built image to the GitHub release |
@@ -183,6 +185,42 @@ made-up Irish channels, presses a few keys, and draws each screen where the
 code left every widget. It's close to, not identical with, what the box draws,
 and it's good for catching layout, overlap and colour mistakes. GitHub builds
 the same previews on every push (the **halo-previews** artifact).
+
+## Developing on a box
+
+`tools/boxview.py` lets you (or Claude Code) see and drive a box from your desktop. Screens, keys and status go through OpenWebif on the box, so nothing extra runs there. It needs only Python 3, plus ffmpeg if you want MP4 videos. Files go to `out/boxview/`.
+
+```sh
+export BOXVIEW_HOST=192.168.11.244      # Windows PowerShell: $env:BOXVIEW_HOST="192.168.11.244"
+
+python3 tools/boxview.py shot                       # screenshot (TV + menus)
+python3 tools/boxview.py shot --mode osd            # menus only
+python3 tools/boxview.py key menu right ok --shot   # press remote keys, then screenshot
+python3 tools/boxview.py record -s 15 --fps 2       # screen grabs over time -> MP4 (and the frames)
+python3 tools/boxview.py clip -s 10                 # 10 s of the live channel -> .ts
+python3 tools/boxview.py info                       # current channel, standby, image details
+python3 tools/boxview.py serve                      # live view + remote at http://127.0.0.1:8765/
+```
+
+- Every command prints the path of the file it saved.
+- Keys: `power ok exit menu up down left right red green yellow blue info epg chup chdown volup voldown 0`–`9` and more, or a raw key code. Add `--long` for a long press.
+- `serve` also exposes `/screen.jpg`, `/osd.jpg`, `/video.jpg`, `/info` and `POST /key/<name>`. It only listens on this PC unless you pass `--bind 0.0.0.0`.
+- If OpenWebif asks for a login, set `BOXVIEW_USER` and `BOXVIEW_PASSWORD`.
+
+**Getting code onto the box** (needs root SSH; both restart the GUI):
+
+- `python3 tools/boxview.py update --branch my-branch`: the box downloads that branch's latest **pushed** code from GitHub and copies the plugin and skin over the installed ones. The version becomes `<VERSION>+git.<commit>`, shown in **Plugins → Halo**. Halo's updater reads that as `<VERSION>`, so it leaves the build alone until a newer release comes out.
+- `python3 tools/boxview.py update`: back to the latest release. The packages are checked against `SHA256SUMS` with Halo's own update code and reinstalled.
+- `python3 tools/boxview.py deploy`: builds this working copy (unpushed changes too) with `tools/build_ipk.py`, as version `<VERSION>+dev.<time>`, and installs it.
+
+The box can also update itself without a desktop:
+
+```sh
+wget -qO- https://raw.githubusercontent.com/stumarti/MartinEnigma2/main/tools/box-update.sh | sh                     # latest release
+wget -qO- https://raw.githubusercontent.com/stumarti/MartinEnigma2/main/tools/box-update.sh | sh -s -- --branch main  # latest code on main
+```
+
+`--branch` needs a release installed first. Add `--no-restart` to skip restarting the GUI.
 
 ## Tests
 
